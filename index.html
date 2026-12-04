@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>LLM Stream Inspector</title>
+  <style>
+    :root { --ink:#19292d; --muted:#506064; --line:#c7d1cd; --paper:#fafbf7; --accent:#1d5970; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.55 "Inter",system-ui,sans-serif; }
+    main { width:min(100% - 2rem,920px); margin:2.7rem auto 5rem; }
+    header { border-top:5px solid var(--accent); border-bottom:1px solid var(--line); padding:1.8rem 0 1.6rem; margin-bottom:1.5rem; }
+    h1 { font-family:Georgia,"Times New Roman",serif; font-weight:500; font-size:clamp(2.5rem,7vw,4.6rem); line-height:1.04; letter-spacing:-.045em; margin:.2rem 0 .65rem; }
+    h2 { font-size:1.18rem; margin:.3rem 0 .8rem; }
+    p { margin:.45rem 0; }
+    header p,small,.hint { color:var(--muted); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:1rem; }
+    section { border:1px solid var(--line); border-radius:.55rem; background:white; padding:clamp(.9rem,3vw,1.5rem); margin:1rem 0; }
+    label { display:block; font-weight:600; margin:.55rem 0; }
+    input,select,textarea { display:block; width:100%; border:1px solid #909d9a; border-radius:.3rem; background:white; color:var(--ink); font:inherit; padding:.55rem .65rem; margin-top:.25rem; }
+    textarea,pre,code { font: .93rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    textarea { min-height:9rem; resize:vertical; }
+    pre { margin:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    .actions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin:.9rem 0 .3rem; }
+    button { background:white; color:var(--ink); border:1px solid #899793; border-radius:.35rem; padding:.55rem .9rem; font:600 .94rem/1.3 inherit; font-family:inherit; font-weight:600; cursor:pointer; }
+    button.primary { background:var(--accent); color:white; border-color:var(--accent); }
+    button:disabled { opacity:.5; cursor:default; }
+    #status { min-height:1.5rem; color:var(--accent); margin:.7rem 0; font-weight:600; }
+    #status.error { color:#992f2d; }
+    .scroll { overflow:auto; }
+    table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+    td,th { border-bottom:1px solid var(--line); padding:.5rem; text-align:left; vertical-align:top; }
+    footer { border-top:1px solid var(--line); padding-top:.8rem; color:var(--muted); font-size:.9rem; }
+    a { color:var(--accent); }
+    
+  </style>
+</head>
+<body>
+<main>
+<header><h1>LLM Stream Inspector</h1><p>Paste a captured server-sent event stream to reconstruct assistant text and inspect individual API events offline.</p><p lang="zh-CN">粘贴模型输出的 SSE 记录，在本地还原文本并逐条检查事件。</p></header>
+<section><label>Server-sent events · SSE 记录<textarea id="input" spellcheck="false"></textarea></label><div class="actions"><button id="parse" class="primary">Inspect · 解析</button><button id="chat">Chat Completions example</button><button id="messages">Messages example</button><button id="responses">Responses example</button></div></section>
+<section><h2>Reconstructed text · 还原文本</h2><pre id="text"></pre><div class="actions"><button id="export" disabled>Download event report</button></div></section>
+<section><h2>Event log · 事件列表</h2><div id="events"></div></section>
+<p id="status" role="status" aria-live="polite"></p>
+<footer>Runs locally in your browser · <a href="https://github.com/DamienHarry/llm-stream-inspector">Source and usage</a> · MIT</footer>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function statusMessage(message, error = false) {
+  $("status").textContent = message;
+  $("status").classList.toggle("error", error);
+}
+function downloadText(name, content, type = "text/plain;charset=utf-8") {
+  const url = URL.createObjectURL(new Blob([content], {type}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function inspectStream(source) {
+  const records=[], fragments=new Map();
+  let issues=0, completed=false;
+  const add=(key,value)=>{if(typeof value==="string") fragments.set(key,(fragments.get(key)||"")+value);};
+  const blocks=source.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/\n\n+/);
+  for(const block of blocks){
+    let event="message";const data=[];
+    for(const line of block.split("\n")){
+      if(!line || line.startsWith(":")) continue;
+      const split=line.indexOf(":"), field=split<0?line:line.slice(0,split);
+      let value=split<0?"":line.slice(split+1); if(value.startsWith(" ")) value=value.slice(1);
+      if(field==="event") event=value; else if(field==="data") data.push(value);
+    }
+    if(!data.length) continue;
+    const raw=data.join("\n"); let type=event, payload, error="";
+    if(raw==="[DONE]"){type="[DONE]";completed=true;}
+    else {
+      try{payload=JSON.parse(raw);}catch{error="Invalid JSON payload";issues++;}
+      if(payload && typeof payload==="object"){
+        type=typeof payload.type==="string"?payload.type:event;
+        if(payload.error || type==="error"){error="Provider error";issues++;}
+        else if(type==="content_block_delta" && payload.delta?.type==="text_delta")
+          add("message",payload.delta.text);
+        else if(type==="content_block_start" && payload.content_block?.type==="text")
+          add("message",payload.content_block.text);
+        else if(type==="response.output_text.delta") add("output "+(payload.output_index??0),payload.delta);
+        else if(Array.isArray(payload.choices)) {
+          type="chat.completion.chunk";
+          for(const choice of payload.choices) add("choice "+(choice.index??0),choice.delta?.content);
+        }
+        if(type==="message_stop" || type==="response.completed") completed=true;
+      }
+    }
+    records.push({type,raw,error});
+  }
+  if(!records.length) throw Error("No SSE data fields found. Paste the wire-format stream with blank lines between events.");
+  return {records,outputs:Object.fromEntries(fragments),issues,completed};
+}
+let report=null;
+function invalidate(){report=null;$("text").textContent="";$("events").replaceChildren();$("export").disabled=true;statusMessage("");}
+function inspect(){
+  invalidate();try{
+    report=inspectStream($("input").value);const parts=Object.entries(report.outputs);
+    $("text").textContent=parts.length===1?parts[0][1]:parts.map(([label,val])=>"["+label+"]\n"+val).join("\n\n") || "No supported text deltas in this capture.";
+    for(const [i,event] of report.records.slice(0,300).entries()){
+      const details=document.createElement("details"),summary=document.createElement("summary"),body=document.createElement("pre");
+      summary.textContent=(i+1)+". "+event.type+(event.error?" · "+event.error:"");body.textContent=event.raw;details.append(summary,body);$("events").append(details);
+    }
+    $("export").disabled=false;statusMessage(report.records.length+" events · "+report.issues+" errors · "+(report.completed?"completion marker present":"no completion marker")+" · first 300 listed",report.issues>0);
+  }catch(e){statusMessage(e.message,true);}
+}
+const examples={
+  chat:[{choices:[{index:0,delta:{content:"Hello "}}]},{choices:[{index:0,delta:{content:"world"}}]},"[DONE]"],
+  messages:[{type:"content_block_delta",index:0,delta:{type:"text_delta",text:"你好"}},{type:"message_stop"}],
+  responses:[{type:"response.output_text.delta",output_index:0,delta:"A short response."},{type:"response.completed"}]
+};
+function sample(key){$("input").value=examples[key].map(x=>(x.type?"event: "+x.type+"\n":"")+"data: "+(typeof x==="string"?x:JSON.stringify(x))).join("\n\n")+"\n\n";inspect();}
+for(const key of Object.keys(examples)) $(key).onclick=()=>sample(key);
+$("input").oninput=invalidate;$("parse").onclick=inspect;
+$("export").onclick=()=>downloadText("stream-report.json",JSON.stringify(report,null,2),"application/json");
+sample("chat");
+</script>
+</body>
+</html>
