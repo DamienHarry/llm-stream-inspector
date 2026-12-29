@@ -1,0 +1,7 @@
+data: {"choices":[{"index":0,"delta":{"content":"Hi "}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"🌊"}}]}
+
+data: [DONE]
+
+: end

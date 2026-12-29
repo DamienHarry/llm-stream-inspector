@@ -1,0 +1,16 @@
+{
+  "format": "sse-split-case/1",
+  "width": 4,
+  "after": 2,
+  "tail": "one",
+  "chunksBase64": [
+    "ZGF0YTogeyJjaG9pY2VzIjpbeyJpbmRleCI6MCwiZGVsdGEiOnsiY29udGVudCI6IkhpICJ9fV19CgpkYXRhOiB7ImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJjb250ZW50Ijoi8J8=",
+    "jIoifX1dfQoKZGF0YTogW0RPTkVdCg=="
+  ],
+  "expected": {
+    "text": "Hi 🌊",
+    "dispatched": 2,
+    "done": false,
+    "replacement": true
+  }
+}

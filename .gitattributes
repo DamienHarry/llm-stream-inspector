@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.sse text eol=lf
+*.har text eol=lf
+*.png binary
+/index.html linguist-generated=true

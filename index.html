@@ -1,102 +1,314 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>LLM Stream Inspector</title>
-  <style>
-    :root { --ink:#19292d; --muted:#506064; --line:#c7d1cd; --paper:#fafbf7; --accent:#1d5970; }
-    * { box-sizing:border-box; }
-    body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.55 "Inter",system-ui,sans-serif; }
-    main { width:min(100% - 2rem,920px); margin:2.7rem auto 5rem; }
-    header { border-top:5px solid var(--accent); border-bottom:1px solid var(--line); padding:1.8rem 0 1.6rem; margin-bottom:1.5rem; }
-    h1 { font-family:Georgia,"Times New Roman",serif; font-weight:500; font-size:clamp(2.5rem,7vw,4.6rem); line-height:1.04; letter-spacing:-.045em; margin:.2rem 0 .65rem; }
-    h2 { font-size:1.18rem; margin:.3rem 0 .8rem; }
-    p { margin:.45rem 0; }
-    header p,small,.hint { color:var(--muted); }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:1rem; }
-    section { border:1px solid var(--line); border-radius:.55rem; background:white; padding:clamp(.9rem,3vw,1.5rem); margin:1rem 0; }
-    label { display:block; font-weight:600; margin:.55rem 0; }
-    input,select,textarea { display:block; width:100%; border:1px solid #909d9a; border-radius:.3rem; background:white; color:var(--ink); font:inherit; padding:.55rem .65rem; margin-top:.25rem; }
-    textarea,pre,code { font: .93rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
-    textarea { min-height:9rem; resize:vertical; }
-    pre { margin:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
-    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-    .actions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin:.9rem 0 .3rem; }
-    button { background:white; color:var(--ink); border:1px solid #899793; border-radius:.35rem; padding:.55rem .9rem; font:600 .94rem/1.3 inherit; font-family:inherit; font-weight:600; cursor:pointer; }
-    button.primary { background:var(--accent); color:white; border-color:var(--accent); }
-    button:disabled { opacity:.5; cursor:default; }
-    #status { min-height:1.5rem; color:var(--accent); margin:.7rem 0; font-weight:600; }
-    #status.error { color:#992f2d; }
-    .scroll { overflow:auto; }
-    table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-    td,th { border-bottom:1px solid var(--line); padding:.5rem; text-align:left; vertical-align:top; }
-    footer { border-top:1px solid var(--line); padding-top:.8rem; color:var(--muted); font-size:.9rem; }
-    a { color:var(--accent); }
-    summary { overflow-wrap:anywhere; cursor:pointer; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Crect%20width%3D%2248%22%20height%3D%2248%22%20rx%3D%2212%22%20fill%3D%22%23076251%22%2F%3E%3Cpath%20d%3D%22M9%2014h18m7%200h5M9%2024h6m8%200h11M9%2034h11m9%200h10%22%20stroke%3D%22%23d5fff4%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<title>LLM Stream Inspector</title>
+<style>
+:root{
+  --ink:#172f33;--muted:#516669;--paper:#f5f7f5;--card:#fff;--border:#cedad5;
+  --accent:#076251;--deep:#13483e;--soft:#e6f5ef;--rule:#849993;--hot:#8e4503;
+  --warm:#fff2dd;--focus:#034eaa;--red:#a22821;--quiet:#f0f4f2;--code:#173739;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --ink:#e5f0ec;--paper:#112022;--card:#172b2d;--border:#365054;--rule:#708e90;
+    --muted:#b3c7c4;--accent:#88ead2;--deep:#adf7de;--soft:#234842;--hot:#ffd18d;
+    --warm:#443221;--focus:#8bddff;--red:#ffaea3;--quiet:#213a3b;--code:#0b1d1e
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(1120px,100% - 2.5rem);margin:0 auto;padding-bottom:3rem}
+p,h1,h2,h3,dl,dd,pre{margin:0;overflow-wrap:anywhere}
+h1{font:500 clamp(2.24rem,5vw,3.72rem)/1.09 Georgia,serif;letter-spacing:-.045em}
+h2{font-size:1.21rem;line-height:1.3;letter-spacing:-.017em}
+h3{font-size:1.02rem}
+a{color:var(--accent)}
+nav,.right,.row,.wordmark,.sectionTitle,footer{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
+nav,footer{padding:1rem 0;border-bottom:1px solid var(--border);justify-content:space-between}
+.wordmark{color:var(--accent);letter-spacing:.15em;font:700 .8rem var(--mono);text-transform:uppercase}
+.local,.tiny,#page,#sourceNote{font-size:.83rem;color:var(--muted)}
+.local:before{content:"";display:inline-block;width:.46rem;height:.46rem;background:var(--accent);border-radius:50%;margin-right:.4rem}
+header{padding:1.9rem 0 1.25rem}
+header p{color:var(--muted);margin-top:.62rem;font-size:1.02rem}
+button,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--rule);border-radius:.52rem;min-width:0;max-width:100%}
+button,select{padding:.52rem .89rem;font-size:.91rem;min-height:2.5rem;cursor:pointer;font-weight:600}
+select{padding-inline:.65rem}
+button{overflow-wrap:anywhere}
+button:hover:not(:disabled),select:hover{border-color:var(--accent);background:var(--soft)}
+.solid,#choices button[aria-pressed=true]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+button.solid:hover:not(:disabled){background:var(--deep)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#lang,#app{font-size:.83rem;padding:.32rem .6rem;min-height:2rem}
+.divider{height:1.35rem;width:1px;background:var(--border);margin:0 .4rem}
+section{min-width:0;padding:clamp(1rem,2.3vw,1.6rem);border:1px solid var(--border);background:var(--card);border-radius:1rem}
+.sectionTitle{margin-bottom:.8rem}
+.tag{font:700 .82rem var(--mono);background:var(--soft);color:var(--accent);padding:.32rem .5rem;border-radius:.32rem}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:stretch}
+#tracks,#editor,#log,.share{margin-block:1rem}
+#tracks .row{margin:.75rem 0}
+#trackState,#status{font-size:.91rem;line-height:1.4;color:var(--accent);overflow-wrap:anywhere;font-weight:580}
+#status{margin:1.1rem 0 .7rem}
+#status.pending{color:var(--hot)}
+#strictOption{color:var(--ink);cursor:pointer;font-size:.9rem}
+#strict{accent-color:var(--accent);vertical-align:middle;width:1rem;height:1rem;margin:0 .24rem 0 0}
+#status.error,#trackState.error{color:var(--red)}
+.note,.tip,#risk,#hint{color:var(--muted);font-size:.917rem}
+.note{margin:.28rem 0}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:1.1rem 0 .9rem}
+.totals strong{display:block;font-size:clamp(1.75rem,3vw,2.35rem);line-height:1.2;letter-spacing:-.04em;font-weight:560;font-variant-numeric:tabular-nums}
+.totals span{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+#sent,#marker{color:var(--accent)}
+#queued.warn,#marker.warn{color:var(--hot)}
+#ribbon{display:flex;gap:4px;margin:.9rem 0 1.2rem}
+#ribbon i{flex:1;height:.71rem;border-radius:3px;background:var(--accent)}
+#ribbon i.last{border:1px dashed var(--hot);background:repeating-linear-gradient(120deg,var(--warm) 0 4px,var(--hot) 4px 5px)}
+.tail{background:var(--warm);color:var(--hot);padding:.89rem 1rem;border-radius:.65rem;margin:.8rem 0}
+.tail .tiny,.tail #hint{color:inherit}
+#eof{display:inline-block;margin-inline-start:.6rem;font-size:.85rem;font-weight:700}
+#hint{margin:.2rem 0 .48rem}
+#pending{color:inherit;border-color:currentColor;background:none;padding:.32rem .66rem;font-size:.83rem;min-height:2rem}
+#textBlock{margin-top:1.1rem}
+pre,textarea,code{font: .9rem/1.55 var(--mono)}
+pre{background:var(--quiet);white-space:pre-wrap;overflow:auto;max-height:19rem;border-radius:.55rem;padding:.88rem;overflow-wrap:anywhere;margin-top:.55rem}
+#text{font:500 1.05rem/1.5 system-ui,sans-serif;max-height:10rem}
+.controls,.cutControl{font-size:.9rem;color:var(--muted);margin:.77rem 0;justify-content:space-between}
+.controls select{font-size:.86rem;min-height:2rem;padding-block:.3rem;color:var(--ink)}
+.microscope{background:var(--code);color:#fff;border-radius:.74rem;text-align:center;padding:1rem .45rem .92rem}
+#hex{display:flex;align-items:center;justify-content:center;gap:.78rem}
+#hex code{font:500 clamp(1.1rem,3vw,1.82rem)/1.4 var(--mono);letter-spacing:.02em;white-space:nowrap}
+#left{color:#b9f6dd}
+#right{color:#ffcd91}
+.cut{width:2px;height:2.7rem;border-left:2px dashed #9ab8b8}
+#position{font: .81rem/1.4 var(--mono);color:#d1e4e2;margin-top:.45rem}
+#choices{display:flex;gap:.32rem}
+#choices button{min-height:2.1rem;min-width:2.55rem;padding:.25rem .65rem;font-size:.86rem;color:var(--ink)}
+.decoders{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin:.8rem 0}
+.decoders div{border:1px solid var(--border);border-radius:.55rem;padding:.72rem .81rem}
+.decoders dt{color:var(--muted);font-size:.83rem}
+.decoders dd{font-size:1.6rem;line-height:1.35}
+#broken{color:var(--hot)}
+.decoders div+div{background:var(--soft);border-color:var(--soft)}
+.tip{margin-top:.9rem}
+summary{cursor:pointer;color:var(--accent);min-height:1.7rem;font-weight:600;overflow-wrap:anywhere}
+.tip p{margin-top:.55rem}
+.shareRow{justify-content:space-between}
+.shareRow>div:first-child{flex:1 1 28rem;min-width:0}
+.shareRow>div.buttons{margin:.55rem 0}
+#sourceNote,#log label{margin-inline-start:auto}
+textarea{display:block;width:100%;resize:vertical;min-height:9rem;padding:.82rem;margin:.8rem 0;white-space:pre}
+#export{margin-inline-start:auto}
+#events{margin-bottom:.85rem}
+#events details{border-top:1px solid var(--border);padding:.66rem .25rem}
+#events summary{font:.9rem/1.6 var(--mono);color:inherit}
+#events .warn summary{color:var(--hot)}
+#log input{accent-color:var(--accent);width:1.05rem;height:1.05rem;vertical-align:middle}
+#log label{font-size:.9rem;cursor:pointer}
+footer{border:0;color:var(--muted);font-size:.86rem}
+@media(max-width:790px){
+  .board{grid-template-columns:1fr}
+  main{width:min(100% - 1.5rem,620px)}
+  header{padding:1.35rem 0 1rem}
+  .divider{height:0;flex-basis:100%}
+  .toolbar{gap:.45rem}
+  #export,#sourceNote,#log label{margin-inline-start:0}
+  #demo{flex:1}
+  .local{display:none}
+  #ribbon{gap:2px}
+}
+@media(max-width:425px){
+  .wordmark{letter-spacing:.08em}
+  .right{gap:.36rem} nav{gap:.32rem}
+  #app,#lang{padding-inline:.47rem}
+  h2{font-size:1.13rem}
+  .toolbar .tiny{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #demo{font-size:.85rem}
+  button{padding-inline:.64rem}
+  #entry{flex-basis:100%}
+  #choices button{min-width:2.25rem}
+  .totals{gap:.25rem}
+  .totals span{font-size:.776rem}
+  .controls{gap:.3rem}
+  .decoders div{padding:.64rem}
+}
+@media(max-width:345px){
+  .wordmark span{display:none}
+  .totals strong{font-size:1.35rem}
+  .totals span{font-size:.72rem}
+}
+</style>
 </head>
 <body>
 <main>
-<header><h1>LLM Stream Inspector</h1><p>Paste a captured server-sent event stream to reconstruct assistant text and inspect individual API events offline.</p><p lang="zh-CN">粘贴模型输出的 SSE 记录，在本地还原文本并逐条检查事件。</p></header>
-<section><label>Server-sent events · SSE 记录<textarea id="input" autocomplete="off" spellcheck="false"></textarea></label><div class="actions"><button id="parse" class="primary">Inspect · 解析</button><button id="chat">Chat Completions example</button><button id="messages">Messages example</button><button id="responses">Responses example</button></div></section>
+<nav aria-label="Page">
+  <div class="wordmark"><svg viewBox="0 0 38 28" width="38" height="28" fill="none" aria-hidden="true">
+    <path d="M2 6h19m8 0h7M2 14h5m8 0h15M2 22h14m9 0h11" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg><span data-t="brand"></span></div>
+  <div class="right"><span class="local" data-t="local"></span><button id="app" data-t="app"></button><button id="lang" lang="zh-CN">中文</button></div>
+</nav>
+<header>
+  <h1>LLM Stream Inspector</h1>
+  <p data-t="intro"></p>
+</header>
+<div class="row toolbar">
+  <button class="solid" id="pick" data-t="open"></button>
+  <input type="file" id="file" accept=".sse,.txt,.har,.json" hidden aria-label="File">
+  <button id="paste" data-t="paste"></button>
+  <div class="divider"></div>
+  <label class="tiny" for="demo" data-t="example"></label>
+  <select id="demo">
+    <option value="tail" data-t="tailDemo"></option>
+    <option value="word" data-t="wordDemo"></option>
+    <option value="full" data-t="fullDemo"></option>
+    <option value="har" data-t="harDemo"></option>
+    <option value="chat">Chat Completions</option>
+    <option value="responses">OpenAI Responses</option>
+    <option value="messages">Anthropic Messages</option>
+  </select>
+  <button id="load" data-t="try"></button>
+</div>
+<section id="tracks" hidden>
+  <h2 data-t="trackTitle"></h2>
+  <p class="note" data-t="harNote"></p>
+  <div class="row">
+    <label for="entry" data-t="entry"></label>
+    <select id="entry"></select>
+    <button id="loadBody" class="solid" data-t="loadBody"></button>
+    <button id="forget" data-t="dismiss"></button>
+  </div>
+  <p id="trackState" role="status"></p>
+</section>
 <p id="status" role="status" aria-live="polite"></p>
-<section><h2>Reconstructed text · 还原文本</h2><pre id="text"></pre><div class="actions"><button class="primary" id="summary" disabled>Counts only · 仅统计</button><button id="export" disabled>Full report · 含原文</button><button id="clear">Clear · 清空</button></div>
-<p class="hint">The full JSON includes the capture. For a bug report, choose counts only and review the totals. 完整报告含原文，公开反馈前请核对。</p></section>
-<section><h2>Event log · 事件列表</h2><div id="events"></div></section>
-
-<footer>Runs locally in your browser · <a href="https://github.com/DamienHarry/llm-stream-inspector">Source and usage</a> · MIT</footer>
+<div id="analysis" hidden>
+  <div class="board">
+    <section class="delivery">
+      <div class="sectionTitle">
+        <span class="tag">01</span><h2 data-t="frames"></h2>
+      </div>
+      <div class="totals">
+        <div><strong id="buffered"></strong><span data-t="readable"></span></div>
+        <div><strong id="sent"></strong><span data-t="dispatched"></span></div>
+        <div><strong id="queued"></strong><span data-t="queued"></span></div>
+      </div>
+      <div id="ribbon" aria-hidden="true"></div>
+      <h3 id="marker"></h3>
+      <p class="note" id="why"></p>
+      <div class="tail" id="tail" hidden>
+        <span class="tiny" data-t="ending"></span>
+        <code id="eof" dir="ltr"></code>
+        <p id="hint"></p>
+        <button id="pending" data-t="locate"></button>
+      </div>
+      <div id="textBlock">
+        <h3 data-t="reconstructed"></h3>
+        <label class="note" id="strictOption"><input type="checkbox" id="strict"> <span data-t="strict"></span></label>
+        <p class="note" id="scopeNote"></p>
+        <pre id="text" dir="auto" tabindex="0"></pre>
+      </div>
+    </section>
+    <section class="scope">
+      <div class="sectionTitle"><span class="tag">02</span><h2 data-t="split"></h2></div>
+      <p id="risk"></p>
+      <div id="scope">
+        <div class="controls row">
+          <label for="point" data-t="show"></label><select id="point"></select>
+        </div>
+        <div class="microscope">
+          <div id="hex" dir="ltr">
+            <code id="left"></code><span class="cut"></span><code id="right"></code>
+          </div>
+          <p id="position"></p>
+        </div>
+        <div class="row cutControl">
+          <span id="where" data-t="after"></span>
+          <div id="choices" role="group" aria-labelledby="where"></div>
+        </div>
+        <dl class="decoders">
+          <div><dt data-t="separate"></dt><dd id="broken" dir="auto"></dd></div>
+          <div><dt data-t="streamed"></dt><dd id="intact" dir="auto"></dd></div>
+        </dl>
+      </div>
+      <p class="note" id="simulation"></p>
+      <details class="tip"><summary data-t="decodeTip"></summary><pre tabindex="0">const decoder = new TextDecoder()
+for await (const chunk of input) {
+  consume(decoder.decode(chunk, { stream: true }))
+}
+consume(decoder.decode())</pre><p data-t="buffer"></p></details>
+    </section>
+  </div>
+  <section class="share">
+    <div class="sectionTitle"><span class="tag">03</span><h2 data-t="share"></h2></div>
+    <div class="row shareRow">
+      <div>
+        <p id="caseNote"></p>
+        <p data-t="safe" class="note"></p>
+      </div>
+      <div class="row buttons">
+        <button class="solid" id="case" data-t="saveCase" disabled></button>
+        <button id="summary" data-t="counts" disabled></button>
+      </div>
+    </div>
+    <details class="tip"><summary data-t="preview"></summary><pre id="caseData" dir="ltr" tabindex="0"></pre></details>
+  </section>
+</div>
+<section id="editor">
+  <div class="sectionTitle">
+    <h2><label for="input" data-t="source"></label></h2><span id="sourceNote"></span>
+  </div>
+  <p class="note" data-t="original"></p>
+  <textarea id="input" rows="6" wrap="off" dir="ltr" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
+  <div class="row">
+    <button id="parse" class="solid" data-t="inspect"></button>
+    <button id="clear" data-t="clear"></button>
+    <button id="export" data-t="raw" disabled></button>
+    <button id="saveSse" data-t="saveSse" disabled></button>
+  </div>
+</section>
+<section id="log" hidden>
+  <div class="sectionTitle"><h2 data-t="log"></h2><label><input type="checkbox" id="problems"> <span data-t="only"></span></label></div>
+  <p id="shown" class="note"></p>
+  <div id="events"></div>
+  <div class="row"><button id="prev" data-t="prev"></button><span id="page"></span><button id="next" data-t="next"></button></div>
+</section>
+<footer>
+  <span data-t="privacy"></span>
+  <a href="https://github.com/DamienHarry/llm-stream-inspector" target="_blank" rel="noreferrer" data-t="docs"></a>
+</footer>
 </main>
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-function statusMessage(message, error = false) {
-  $("status").textContent = message;
-  $("status").classList.toggle("error", error);
-}
-function downloadText(name, content, type = "text/plain;charset=utf-8") {
-  const url = URL.createObjectURL(new Blob([content], {type}));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+
 const MAX_CHARS = 4000000;
 const MAX_EVENTS = 20000;
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const isIndex = n => Number.isSafeInteger(n) && n >= 0;
 function inspectStream(source) {
-  if (source.length > MAX_CHARS) throw Error("Use at most 4 million input characters.");
+  if (source.length > MAX_CHARS) throw Error("streamSize");
   const records = [], fragments = new Map();
   const counts = {invalid:0, provider:0, incomplete:0};
   let completed = false;
   const add = (key,value) => {
     if (typeof value === "string") fragments.set(key,(fragments.get(key)||"")+value);
   };
-  const blocks = source.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/\n\n+/);
-  for (const block of blocks) {
-    let event = "message";
-    const data = [];
-    for (const line of block.split("\n")) {
-      if (!line || line.startsWith(":")) continue;
-      const split = line.indexOf(":"), field = split < 0 ? line : line.slice(0,split);
-      let value = split < 0 ? "" : line.slice(split+1);
-      if (value.startsWith(" ")) value = value.slice(1);
-      if (field === "event") event = value || "message";
-      else if (field === "data") data.push(value);
-    }
-    if (!data.length) continue;
+  let dispatchedMarker = false, dispatchedOutputs = null;
+  for (const {event,data,line,lastLine,dispatched} of frames(source)) {
+    if (!dispatched) dispatchedOutputs = Object.fromEntries(fragments);
+    let marker = false;
     if (records.length >= MAX_EVENTS) throw Error("Use at most 20,000 SSE data events.");
     const raw = data.join("\n");
     let type = event, payload, error = "";
     const flag = (category,description) => {
       if (!error) { counts[category]++; error = description; }
     };
-    if (raw.trim() === "[DONE]") { type = "[DONE]"; completed = true; }
+    if (raw.trim() === "[DONE]") { type = "[DONE]"; marker = true; }
     else {
       try { payload = JSON.parse(raw); }
       catch { flag("invalid","Invalid JSON payload"); }
@@ -135,14 +347,19 @@ function inspectStream(source) {
               flag("incomplete","Output limited by the provider");
           }
         }
-        if (!error && (type === "message_stop" || type === "response.completed")) completed = true;
+        if (!error && (type === "message_stop" || type === "response.completed")) marker = true;
       }
     }
-    records.push({type,raw,error});
+    if (marker) {
+      completed = true;
+      if (dispatched) dispatchedMarker = true;
+    }
+    records.push({type, raw, error, line, lastLine, dispatched});
   }
   if (!records.length) throw Error("No SSE data fields found. Paste the wire-format stream with blank lines between events.");
   const issues = counts.invalid + counts.provider + counts.incomplete;
-  return {records,outputs:Object.fromEntries(fragments),issues,completed,counts};
+  return {records,outputs:Object.fromEntries(fragments),issues,completed,counts,
+    dispatchedMarker,dispatchedOutputs};
 }
 
 // Build an allowlist. Even event names and keys in a capture can be private.
@@ -152,31 +369,614 @@ function shareSummary(report) {
     invalidEvents:report.counts.invalid,providerErrors:report.counts.provider,
     limitedOrCancelled:report.counts.incomplete};
 }
-let report=null;
-function invalidate(){report=null;$("text").textContent="";$("events").replaceChildren();$("summary").disabled=$("export").disabled=true;statusMessage("");}
-function inspect(){
-  invalidate();try{
-    report=inspectStream($("input").value);const parts=Object.entries(report.outputs);
-    $("text").textContent=parts.length===1?parts[0][1]:parts.map(([label,val])=>"["+label+"]\n"+val).join("\n\n") || "No supported text deltas in this capture.";
-    for(const [i,event] of report.records.slice(0,300).entries()){
-      const details=document.createElement("details"),summary=document.createElement("summary"),body=document.createElement("pre");
-      summary.textContent=(i+1)+". "+event.type+(event.error?" · "+event.error:"");body.textContent=event.raw;details.append(summary,body);$("events").append(details);
+
+// Parse delivery boundaries independently of provider semantics. Blank lines
+// dispatch data buffers. A lone final CR counts as one line ending. EOF is
+// useful for a human reading a partial capture, but does not trigger dispatch.
+function* frames(source) {
+  const s = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  let pos = 0, number = 0, line = 1, event = "message", data = [];
+  while (pos < s.length) {
+    const lf = s.indexOf("\n", pos);
+    const text = lf < 0 ? s.slice(pos) : s.slice(pos, lf);
+    pos = lf < 0 ? s.length : lf + 1;
+    number++;
+    if (!text.length) {
+      if (data.length) yield {event, data, line, lastLine: number - 1, dispatched: true};
+      line = number + 1;
+      data = [];
+      event = "message";
+      continue;
     }
-    $("summary").disabled=$("export").disabled=false;statusMessage(report.records.length+" events · "+report.issues+" flagged events · "+(report.completed?"completion marker present":"no completion marker")+" · first 300 listed",report.issues>0);
-  }catch(e){statusMessage(e.message,true);}
+    if (text.startsWith(":")) continue;
+    const colon = text.indexOf(":");
+    const field = colon < 0 ? text : text.slice(0, colon);
+    if (field !== "event" && field !== "data") continue;
+    let value = colon < 0 ? "" : text.slice(colon + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+    if (field === "event") event = value || "message";
+    else data.push(value);
+  }
+  if (data.length) yield {event, data, line, lastLine: number, dispatched: false};
 }
-const examples={
-  chat:[{choices:[{index:0,delta:{content:"Hello "}}]},{choices:[{index:0,delta:{content:"world"}}]},"[DONE]"],
-  messages:[{type:"content_block_delta",index:0,delta:{type:"text_delta",text:"你好"}},{type:"message_stop"}],
-  responses:[{type:"response.output_text.delta",output_index:0,delta:"A short response."},{type:"response.completed"}]
+
+const MAX_SSE_BYTES = 12000000;
+const MAX_HAR_BYTES = 32000000;
+const MAX_TRACKS = 50000;
+
+function decodeInput(bytes, limit) {
+  if (bytes.byteLength > limit) throw Error("fileSize");
+  try {
+    // Retain a possible initial BOM here. The grammar strips exactly one.
+    return new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(bytes);
+  } catch { throw Error("encoding"); }
+}
+
+function streamBytes(text) {
+  if (text.length > MAX_CHARS) throw Error("streamSize");
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      if (code >= 0xdc00 || !(text.charCodeAt(++i) >= 0xdc00 &&
+                            text.charCodeAt(i) < 0xe000)) throw Error("encoding");
+    }
+  }
+  return new TextEncoder().encode(text);
+}
+
+// Select only explicit event-stream responses. No request fields, paths,
+// timestamps, event names or response parameters are used to label a track.
+function readHar(bytes) {
+  const raw = decodeInput(bytes, MAX_HAR_BYTES).replace(/^\uFEFF/, "");
+  let entries;
+  try { entries = JSON.parse(raw)?.log?.entries; } catch { throw Error("badHar"); }
+  if (!Array.isArray(entries)) throw Error("badHar");
+  if (entries.length > MAX_TRACKS) throw Error("tooMany");
+  const isStream = s => typeof s === "string" &&
+      s.split(";", 1)[0].trim().toLowerCase() === "text/event-stream";
+  const tracks = [];
+  for (let i = 0; i < entries.length; i++) {
+    const response = entries[i]?.response;
+    const c = response?.content;
+    if (!isStream(c?.mimeType) &&
+        !(Array.isArray(response?.headers) && response.headers.some(h =>
+            typeof h?.name === "string" && h.name.toLowerCase() === "content-type" &&
+            isStream(h.value)))) continue;
+    const state = typeof c?.text !== "string" || !c.text ? "missing"
+      : c.encoding == null || c.encoding === "" ? "text"
+      : c.encoding === "base64" ? "base64" : "unsupported";
+    const text = state === "text" || state === "base64" ? c.text : null;
+    tracks.push({entry:i+1, state, text});
+  }
+  return tracks;
+}
+
+function readBody(track) {
+  if (!track) throw Error("select");
+  if (track.state === "missing" || track.state === "unsupported") throw Error(track.state);
+  if (track.state === "text") {
+    streamBytes(track.text);
+    return track.text;
+  }
+  if (track.state !== "base64") throw Error("unsupported");
+  const b64 = track.text.replace(/[\t\n\r ]/g, "");
+  if (b64.length > 16000000) throw Error("streamSize");
+  if (!b64 || b64.length % 4 || /[^+/0-9A-Za-z=]/.test(b64)) throw Error("base64Error");
+  let bin;
+  try { bin = atob(b64); } catch { throw Error("base64Error"); }
+  if (btoa(bin) !== b64) throw Error("base64Error");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const s = decodeInput(bytes, MAX_SSE_BYTES);
+  if (s.length > MAX_CHARS) throw Error("streamSize");
+  return s;
+}
+
+function listTracks(tracks) {
+  return tracks.map(({entry, state}) => ({entry, state}));
+}
+
+// UTF-8 has a continuation byte at every *internal* byte boundary. Keep
+// only the first code point of each width, even on very large captures.
+function splitProfile(bytes) {
+  let unsafe = 0;
+  const points = new Map();
+  for (let i = 0; i < bytes.length;) {
+    const b = bytes[i];
+    const width = b < 128 ? 1 : b < 224 ? 2 : b < 240 ? 3 : 4;
+    if (width > 1) {
+      unsafe += width - 1;
+      if (!points.has(width)) points.set(width, {start:i, width});
+    }
+    i += width;
+  }
+  return {bytes:bytes.length, unsafe, points:[...points.values()].sort((a,b)=>b.width-a.width)};
+}
+
+function wireReport(source) {
+  const bytes = streamBytes(source);
+  const profile = splitProfile(bytes);
+  const report = inspectStream(source);
+  const last = report.records[report.records.length-1];
+  const tail = last.dispatched ? "closed" : /[\r\n]$/.test(source) ? "one" : "open";
+  const dispatched = report.records.length - Number(!last.dispatched);
+  return {report, profile, bytes, dispatched, tail};
+}
+
+function wireSummary(wire) {
+  const summary = shareSummary(wire.report);
+  return {...summary, format:"sse-wire/1", dispatched:wire.dispatched,
+    dispatchedMarker:wire.report.dispatchedMarker, tail:wire.tail,
+    utf8Bytes:wire.profile.bytes, insideCharacter:wire.profile.unsafe};
+}
+
+function cleanWire(wire) {
+  return !wire.report.issues && wire.report.dispatchedMarker && wire.tail === "closed";
+}
+
+function splitView(bytes, start, width, after) {
+  if (!(width >= 2 && width <= 4 && Number.isInteger(after) && after >= 1 && after < width))
+    throw Error("split");
+  const left = bytes.subarray(start, start+after);
+  const right = bytes.subarray(start+after, start+width);
+  const plain = () => new TextDecoder("utf-8", {ignoreBOM:true});
+  const decoder = plain();
+  const hex = part => Array.from(part, x=>x.toString(16).toUpperCase().padStart(2,"0")).join(" ");
+  return {
+    left:hex(left), right:hex(right), boundary:start+after,
+    naive:plain().decode(left) + plain().decode(right),
+    streamed:decoder.decode(left, {stream:true}) + decoder.decode(right)
+  };
+}
+
+// A regression case is one of exactly 21 public fixtures. Neither the
+// captured bytes nor their hashes, lengths, labels or positions are inputs.
+function makeCase(width, after, tail) {
+  if (![0,2,3,4].includes(width) || !Number.isInteger(after) ||
+      (width ? !(after > 0 && after < width) : after !== 0) ||
+      !["closed","one","open"].includes(tail)) throw Error("case");
+  const token = ["A", "", "é", "海", "🌊"][width];
+  const delta = text => "data: " + JSON.stringify({choices:[{index:0,delta:{content:text}}]}) + "\n\n";
+  const s = delta("Hi ") + delta(token) + "data: [DONE]" +
+    (tail === "closed" ? "\n\n" : tail === "one" ? "\n" : "");
+  const bytes = streamBytes(s);
+  const cut = width ? s.indexOf(token) + after : 2;
+  const base64 = part => btoa(String.fromCharCode(...part));
+  return {format:"sse-split-case/1", width, after, tail,
+    chunksBase64:[base64(bytes.subarray(0, cut)), base64(bytes.subarray(cut))],
+    expected:{text:"Hi "+token, dispatched:tail === "closed" ? 3 : 2,
+              done:tail === "closed", replacement:width !== 0}};
+}
+
+function replayCase(candidate) {
+  if (!isObject(candidate)) throw Error("case");
+  const recipe = makeCase(candidate.width, candidate.after, candidate.tail);
+  // Compare the complete shape, allowing object properties in any order.
+  function same(actual, expected) {
+    if (actual === expected) return true;
+    if (typeof expected !== "object" || expected === null || !actual ||
+        typeof actual !== "object" || Array.isArray(actual) !== Array.isArray(expected)) return false;
+    const keys = Object.keys(expected);
+    return Object.keys(actual).length === keys.length &&
+      keys.every(k=>Object.hasOwn(actual,k) && same(actual[k],expected[k]));
+  }
+  if (!same(candidate, recipe)) throw Error("case");
+  const [a, b] = recipe.chunksBase64.map(s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0)));
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  const streamed = decoder.decode(a, {stream:true}) + decoder.decode(b);
+  const naive = new TextDecoder().decode(a) + new TextDecoder().decode(b);
+  const wire = wireReport(streamed);
+  const text = wire.report.outputs["choice 0"];
+  const naiveText = inspectStream(naive).outputs["choice 0"];
+  const replaced = naiveText.includes("\uFFFD");
+  const done = wire.report.dispatchedMarker;
+  const passed = text === recipe.expected.text && wire.dispatched === recipe.expected.dispatched &&
+    done === recipe.expected.done && replaced === recipe.expected.replacement;
+  if (!passed) throw Error("case");
+  return {streamed, result:{format:"sse-replay/1", text, naiveText, dispatched:wire.dispatched, done, passed}};
+}
+
+if (typeof module !== "undefined") module.exports = {
+  inspectStream, shareSummary, frames, wireReport, wireSummary, cleanWire, splitView,
+  readHar, listTracks, readBody, decodeInput, streamBytes, makeCase, replayCase,
+  MAX_CHARS, MAX_EVENTS, MAX_SSE_BYTES, MAX_HAR_BYTES
 };
-function sample(key){$("input").value=examples[key].map(x=>(x.type?"event: "+x.type+"\n":"")+"data: "+(typeof x==="string"?x:JSON.stringify(x))).join("\n\n")+"\n\n";inspect();}
-for(const key of Object.keys(examples)) $(key).onclick=()=>sample(key);
-$("input").oninput=invalidate;$("parse").onclick=inspect;
-$("summary").onclick=()=>downloadText("stream-counts.json",JSON.stringify(shareSummary(report),null,2),"application/json");
-$("clear").onclick=()=>{$("input").value="";invalidate();$("input").focus();};
-$("export").onclick=()=>downloadText("stream-report.json",JSON.stringify(report,null,2),"application/json");
-sample("chat");
+const samples = {"tail":"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi \"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🌊\"}}]}\n\ndata: [DONE]\n","full":"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi \"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🌊\"}}]}\n\ndata: [DONE]\n\n: end\n","har":"{\n  \"log\": {\n    \"version\": \"1.2\",\n    \"creator\": {\n      \"name\": \"Synthetic demo\",\n      \"version\": \"1\"\n    },\n    \"entries\": [\n      {\n        \"startedDateTime\": \"2026-01-01T00:00:00.000Z\",\n        \"time\": 100,\n        \"request\": {\n          \"method\": \"GET\",\n          \"url\": \"https://example.invalid/test/0\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"cookies\": [],\n          \"headers\": [],\n          \"queryString\": [],\n          \"headersSize\": -1,\n          \"bodySize\": 0\n        },\n        \"response\": {\n          \"status\": 200,\n          \"statusText\": \"OK\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"headers\": [\n            {\n              \"name\": \"Content-Type\",\n              \"value\": \"image/svg+xml\"\n            }\n          ],\n          \"cookies\": [],\n          \"content\": {\n            \"size\": 6,\n            \"mimeType\": \"image/svg+xml\",\n            \"text\": \"\u003Csvg/>\"\n          },\n          \"redirectURL\": \"\",\n          \"headersSize\": -1,\n          \"bodySize\": 6\n        },\n        \"cache\": {},\n        \"timings\": {\n          \"send\": 0,\n          \"wait\": 20,\n          \"receive\": 80\n        }\n      },\n      {\n        \"startedDateTime\": \"2026-01-01T00:00:01.000Z\",\n        \"time\": 100,\n        \"request\": {\n          \"method\": \"GET\",\n          \"url\": \"https://example.invalid/test/1\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"cookies\": [],\n          \"headers\": [],\n          \"queryString\": [],\n          \"headersSize\": -1,\n          \"bodySize\": 0\n        },\n        \"response\": {\n          \"status\": 200,\n          \"statusText\": \"OK\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"headers\": [\n            {\n              \"name\": \"Content-Type\",\n              \"value\": \"text/event-stream\"\n            }\n          ],\n          \"cookies\": [],\n          \"content\": {\n            \"size\": 132,\n            \"mimeType\": \"text/event-stream\",\n            \"text\": \"data: {\\\"choices\\\":[{\\\"index\\\":0,\\\"delta\\\":{\\\"content\\\":\\\"Hi \\\"}}]}\\n\\ndata: {\\\"choices\\\":[{\\\"index\\\":0,\\\"delta\\\":{\\\"content\\\":\\\"🌊\\\"}}]}\\n\\ndata: [DONE]\\n\"\n          },\n          \"redirectURL\": \"\",\n          \"headersSize\": -1,\n          \"bodySize\": 132\n        },\n        \"cache\": {},\n        \"timings\": {\n          \"send\": 0,\n          \"wait\": 20,\n          \"receive\": 80\n        }\n      },\n      {\n        \"startedDateTime\": \"2026-01-01T00:00:02.000Z\",\n        \"time\": 100,\n        \"request\": {\n          \"method\": \"GET\",\n          \"url\": \"https://example.invalid/test/2\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"cookies\": [],\n          \"headers\": [],\n          \"queryString\": [],\n          \"headersSize\": -1,\n          \"bodySize\": 0\n        },\n        \"response\": {\n          \"status\": 200,\n          \"statusText\": \"OK\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"headers\": [\n            {\n              \"name\": \"Content-Type\",\n              \"value\": \"text/event-stream\"\n            }\n          ],\n          \"cookies\": [],\n          \"content\": {\n            \"size\": 700,\n            \"mimeType\": \"text/event-stream\",\n            \"encoding\": \"base64\",\n            \"text\": \"ZGF0YTogeyJjaG9pY2VzIjpbeyJpbmRleCI6MCwiZGVsdGEiOnsidG9vbF9jYWxscyI6W3siaW5kZXgiOjAsInR5cGUiOiJmdW5jdGlvbiIsImZ1bmN0aW9uIjp7ImFyZ3VtZW50cyI6IntcInBhZ2VzXCI6IiwibmFtZSI6ImNvdW50X3BhZ2VzIn19XX0sImZpbmlzaF9yZWFzb24iOm51bGx9LHsiaW5kZXgiOjEsImRlbHRhIjp7InRvb2xfY2FsbHMiOlt7ImluZGV4IjowLCJ0eXBlIjoiZnVuY3Rpb24iLCJmdW5jdGlvbiI6eyJhcmd1bWVudHMiOiJ7XCJjaXR5XCI6IiwibmFtZSI6Imxvb2t1cF9jaXR5In19XX0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCmRhdGE6IHsiY2hvaWNlcyI6W3siaW5kZXgiOjEsImRlbHRhIjp7InRvb2xfY2FsbHMiOlt7ImluZGV4IjowLCJ0eXBlIjoiZnVuY3Rpb24iLCJmdW5jdGlvbiI6eyJhcmd1bWVudHMiOiJcIk9zbG9cIn0iLCJuYW1lIjoibG9va3VwX2NpdHkifX1dfSwiZmluaXNoX3JlYXNvbiI6InRvb2xfY2FsbHMifV19CgpkYXRhOiB7ImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJ0b29sX2NhbGxzIjpbeyJpbmRleCI6MCwidHlwZSI6ImZ1bmN0aW9uIiwiZnVuY3Rpb24iOnsiYXJndW1lbnRzIjoiOH0iLCJuYW1lIjoiY291bnRfcGFnZXMifX1dfSwiZmluaXNoX3JlYXNvbiI6InRvb2xfY2FsbHMifV19CgpkYXRhOiBbRE9ORV0KCjogZW5kIG9mIHN5bnRoZXRpYyBjYXB0dXJlCg==\"\n          },\n          \"redirectURL\": \"\",\n          \"headersSize\": -1,\n          \"bodySize\": 700\n        },\n        \"cache\": {},\n        \"timings\": {\n          \"send\": 0,\n          \"wait\": 20,\n          \"receive\": 80\n        }\n      },\n      {\n        \"startedDateTime\": \"2026-01-01T00:00:03.000Z\",\n        \"time\": 100,\n        \"request\": {\n          \"method\": \"GET\",\n          \"url\": \"https://example.invalid/test/3\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"cookies\": [],\n          \"headers\": [],\n          \"queryString\": [],\n          \"headersSize\": -1,\n          \"bodySize\": 0\n        },\n        \"response\": {\n          \"status\": 200,\n          \"statusText\": \"OK\",\n          \"httpVersion\": \"HTTP/1.1\",\n          \"headers\": [\n            {\n              \"name\": \"Content-Type\",\n              \"value\": \"text/event-stream\"\n            }\n          ],\n          \"cookies\": [],\n          \"content\": {\n            \"size\": 0,\n            \"mimeType\": \"text/event-stream\"\n          },\n          \"redirectURL\": \"\",\n          \"headersSize\": -1,\n          \"bodySize\": 0\n        },\n        \"cache\": {},\n        \"timings\": {\n          \"send\": 0,\n          \"wait\": 20,\n          \"receive\": 80\n        }\n      }\n    ]\n  }\n}\n"};
+"use strict";
+// Capture the release before any editor, log or result is populated.
+const offlineSource = "<!doctype html>\n" + document.documentElement.outerHTML;
+const $ = id=>document.getElementById(id);
+let zh = /^zh\b/i.test(navigator.language);
+const strings = {
+  app:["Save app","下载离线版"], brand:["Stream lab","流式调试"], local:["Runs locally","本机处理"],open:["Open SSE or HAR","打开 SSE 或 HAR"],
+  paste:["Paste a capture","粘贴记录"],example:["Example","示例"],try:["Load","载入"],
+  intro:["See what EventSource can dispatch and where a UTF-8 character could break.","核对浏览器能派发的事件，模拟中文或表情在字节之间被切开的情形。"],
+  tailDemo:["Missing final blank line","末尾少一个空行"],wordDemo:["Last word pending","末尾文字没收到"],fullDemo:["Complete stream","正常结束"],harDemo:["HAR with three streams","含三条事件流的 HAR"],
+  trackTitle:["Choose one response","选择一条响应"],entry:["HAR position","HAR 条目"],loadBody:["Inspect response","查看响应"],dismiss:["Close HAR","关闭 HAR"],
+  harNote:["Only text/event-stream responses are listed. Check the entry number in your original log. A saved body can differ from the network stream.","只列出标明 text/event-stream 的响应。编号对应原始日志中的位置。已保存的正文可能与网络实际传输不同。"],
+  frames:["Event delivery","事件派发"],readable:["In the capture","记录中可读"],dispatched:["Dispatchable","可派发"],queued:["Pending at EOF","文件结束时待发"],
+  ending:["Final lines","末尾换行"],locate:["Find the pending data ↓","定位未发出的数据 ↓"],
+  reconstructed:["Reconstructed text","还原文本"],strict:["Use dispatchable events only","只看可派发的事件"],includes:["Includes readable pending data.","包含可读但尚未派发的数据。"],same:["Shows all dispatchable text.","已显示所有可派发的文本。"],
+  split:["UTF-8 split test","UTF-8 分块测试"],show:["First character of width","选择首个对应宽度的字符"],
+  after:["Split after byte","在第几个字节后切分"],separate:["Decode separately","逐块解码"],streamed:["One decoder","连续解码"],
+  decodeTip:["Keep state across chunks","让解码器保留状态"],
+  buffer:["Use one decoder for the whole body. Also buffer partial lines until a delimiter arrives. A text chunk can contain several events or part of one.","对整条响应使用同一解码器。还要缓存不完整的行，直到遇到分隔符。一个文本块可能含多条事件，也可能只含半条。"],
+  share:["Reproduce with substitute data","用替代数据复现"],
+  safe:["One of 21 fixed examples. No captured text, headers or IDs. Open the JSON here to replay it. Counts are a separate export and can reveal activity.","从 21 份固定样例中选一份，不写入原文、请求头或标识符。可在这里打开 JSON 回放。另存的统计信息可能透露活动量。"],
+  saveCase:["Save test case","保存复现样例"],counts:["Counts only","仅导出统计"],preview:["Preview the exact test file","预览将保存的完整样例"],
+  source:["Source capture","原始记录"],original:["Sensitive data may appear below and in both downloads here. Pasting or editing normalizes line endings to LF.","下方内容和这里的两个下载均可能含敏感数据。粘贴或编辑会将换行符统一为 LF。"],
+  inspect:["Inspect","解析"],clear:["Clear all","全部清空"],raw:["Full JSON · raw","完整 JSON · 含原文"],saveSse:["Save SSE · raw","保存 SSE · 含原文"],
+  log:["Event log","逐条事件"],only:["Issues and pending data","仅异常与待发"],prev:["Previous","上一页"],next:["Next","下一页"],
+  privacy:["No network requests, account or storage. Inspect a local copy before sharing.","本页不发起网络请求，不用账号，不写入浏览器存储。分享前请先复核。"],
+  docs:["Source and guide ↗","源码和指南 ↗"],missing:["No saved body","正文缺失"],unsupported:["Unknown encoding","未知编码"],
+  text:["Text","文本"],base64:["Base64","Base64"],case:["Open an unchanged sse-split-case/1 test file.","请打开未改动的 sse-split-case/1 复现文件。"],
+  fileSize:["Use a HAR up to 32 MB or an SSE up to 12 MB.","HAR 最大为 32 MB，SSE 最大为 12 MB。"],
+  streamSize:["Use up to 4 million UTF-16 units.","最多支持 400 万个 UTF-16 单元。"],
+  encoding:["Invalid UTF-8 or unpaired surrogate.","UTF-8 无效或代理项不成对。"],
+  badHar:["Expected a HAR with log.entries.","需要包含 log.entries 的 HAR 文件。"],tooMany:["HAR exceeds 50,000 entries.","HAR 超过 50,000 个条目。"],
+  select:["Select a response.","请选择一条响应。"],base64Error:["Invalid base64 body.","Base64 正文无效。"],
+  emptyHar:["No response marked text/event-stream. Try a saved raw SSE instead.","没有标明 text/event-stream 的响应。可改用原始 SSE。"],
+  empty:["No data fields. Include data lines and blank lines between events.","找不到数据字段。请保留 data 行和事件间的空行。"],
+  sizeEvents:["At most 20,000 data events.","最多支持 20,000 条数据事件。"],
+  error:["Cannot read this capture. Check its type and encoding.","无法读取这份记录，请核对类型和编码。"],
+  ready:["Choose a local file, paste SSE, or try an example.","请选择本地文件、粘贴 SSE 或试用示例。"],
+  edited:["Source changed. Inspect again to update results.","原文已更改。请重新解析。"],
+  wait:["Reading locally…","正在本地读取…"],loadingHar:["Choose a response below.","选择要读取的响应。"],
+  sample:["Synthetic example","合成示例"],track:["HAR body","HAR 正文"],fileRaw:["Local SSE","本地 SSE"],pasted:["Editor","编辑区"],
+  replay:["Synthetic case verified","合成样例回放通过"],
+  marker:["A completion marker can be dispatched.","结束标记可以派发。"],absent:["No completion marker found.","未发现结束标记。"],
+  held:["The completion marker is pending.","结束标记仍在等待派发。"],
+  more:["The last data event has no blank line.","最后一条数据事件没有以空行结束。"],
+  explain:["EventSource dispatches a data block when it reads a blank line. End of file alone does not release the block.","EventSource 读到空行才会派发数据块。单独的文件结束信号不会触发派发。"],
+  noPending:["All data blocks end with a blank line. A marker alone cannot guarantee the provider finished correctly.","所有数据块均以空行结束。仅凭标记无法保证模型正常完成。"],
+  partial:["Check the original server output. A saved capture may omit final line breaks.","请核对服务端输出。保存的记录也可能丢失末尾的换行。"],
+  noText:["No supported text deltas. Inspect the event log for other data.","未发现支持的文本增量。其他数据请查看事件列表。"],
+  possible:["This split is simulated. Saved text does not preserve network chunk boundaries.","这里模拟 UTF-8 字节边界，无法据此还原网络分块。"],
+  ascii:["This capture is ASCII. A split can still interrupt a line or event. Escaped Unicode is ASCII on the wire.","这份记录只含 ASCII 字节。分块仍可能截断行或事件。Unicode 转义序列也是 ASCII。"],
+  endOne:["one line ending → EOF","一次换行 → 文件结束"],endOpen:["no line ending → EOF","未换行 → 文件结束"],
+  closed:["complete blank line","完整空行"],one:["one line ending","一次换行"],openTail:["no final newline","末尾无换行"],
+  none:["No matching events.","没有匹配的事件。"],pending:["Pending","待发"],statusOk:["0 payload issues","内容异常 0 条"],
+  missingNote:["No body in this HAR entry. Capture SSE with response content enabled.","此条目没有正文。请在允许保存响应内容的情况下重新记录。"],
+  unsupportedNote:["Only embedded text and base64 bodies are supported.","仅读取内嵌文本或 Base64 正文。"]
+};
+const tr=k=>strings[k][zh?1:0];
+const say=(en,cn)=>zh?cn:en;
+const put=(id,t)=>{$(id).textContent=t;};
+const count=n=>n.toLocaleString(zh?"zh-CN":"en-US");
+let wire=null, recipe=null, text="", origin="ready", status="ready", failed=false;
+let tracks=[], serial=0, selected=0, loaded=0, width=0, after=0, page=0, subset=[];
+const PAGE_SIZE=50;
+const names=["case","export","saveSse","summary"];
+
+function displayStatus() {
+  let msg=tr(status);
+  if (wire) {
+    const n=wire.report.issues;
+    msg=tr(origin)+(loaded?" #"+loaded:"")+"  ·  "+count(wire.profile.bytes)+" "+say("bytes","字节")+"  ·  "+
+        (n?say(count(n)+" payload issues",count(n)+" 条内容异常"):tr("statusOk"))+
+        (wire.tail!=="closed"?say("  ·  1 pending","  ·  1 条待发"):"");
+  }
+  put("status",msg);
+  $("status").classList.toggle("error",failed);
+  $("status").classList.toggle("pending",!!wire&&(wire.tail!=="closed"||wire.report.issues>0||!wire.report.dispatchedMarker));
+}
+function resetReport(key,err=false) {
+  wire=recipe=null;
+  names.forEach(k=>{$(k).disabled=true;});
+  $("analysis").hidden=$("log").hidden=true;
+  $("problems").checked=$("strict").checked=false;
+  for (const id of ["text","events","ribbon","caseData","left","right","broken","intact","point","choices","sourceNote","shown","eof","position"])
+    $(id).replaceChildren();
+  subset=[];
+  document.querySelectorAll("details.tip").forEach(d=>{d.open=false;});
+  status=key;
+  failed=err;
+  displayStatus();
+}
+function reset(key="ready") {
+  serial++;
+  tracks=[];
+  selected=loaded=0;
+  text="";
+  $("input").value=$("file").value="";
+  $("tracks").hidden=true;
+  $("entry").replaceChildren();
+  put("trackState","");
+  resetReport(key);
+}
+function fail(e) {
+  let key=e.message;
+  if (key.startsWith("No SSE")) key="empty";
+  if (key.includes("20,000")) key="sizeEvents";
+  resetReport(Object.hasOwn(strings,key)?key:"error",true);
+}
+
+function inspect(source,kind,position) {
+  resetReport("ready");
+  text=source;
+  origin=kind;
+  if (kind!=="pasted") $("input").value=source;
+  try {
+    wire=wireReport(source);
+    width=wire.profile.points[0]?.width || 0;
+    after=position ?? Math.floor(width/2);
+    render();
+  } catch(e) {fail(e);}
+}
+function updateCase() {
+  recipe=makeCase(width,after,wire.tail);
+  const ending=tr(wire.tail==="open"?"openTail":wire.tail);
+  const char=width?["","","é","海","🌊"][width]:"A";
+  const chunk=width?say("split "+char+" after byte "+after,"在 "+char+" 的第 "+after+" 个字节后切开")
+                   :say("split the data field name","从 data 字段名中间切开");
+  put("caseNote",say("Two chunks, "+chunk+", "+ending+".","两块数据，"+chunk+"，"+ending+"。"));
+  put("caseData",JSON.stringify(recipe,null,2)+"\n");
+}
+function pointDetails(p) {
+  const v=splitView(wire.bytes,p.start,p.width,1);
+  return "U+"+v.streamed.codePointAt(0).toString(16).toUpperCase().padStart(4,"0");
+}
+function renderCut() {
+  const p=wire.profile.points.find(p=>p.width===width);
+  if (p) {
+    const v=splitView(wire.bytes,p.start,width,after);
+    put("left",v.left);
+    put("right",v.right);
+    put("position",say("Boundary after byte "+count(v.boundary),"第 "+count(v.boundary)+" 个字节后"));
+    put("broken",v.naive);
+    const code=v.streamed.codePointAt(0);
+    put("intact",code===0xfeff?"BOM":/[\p{C}\p{Z}\p{M}]/u.test(v.streamed)?pointDetails(p):v.streamed);
+    for (const btn of $("choices").children) btn.setAttribute("aria-pressed",String(+btn.value===after));
+  }
+  updateCase();
+}
+function renderChoices() {
+  $("choices").replaceChildren();
+  for (let i=1;i<width;i++) {
+    const btn=document.createElement("button");
+    btn.value=String(i);
+    btn.textContent=i;
+    btn.onclick=()=>{after=i; renderCut();};
+    $("choices").append(btn);
+  }
+  renderCut();
+}
+function renderBytes() {
+  const {points,unsafe,bytes}=wire.profile;
+  put("risk",say("Independent decoding can break a character at "+count(unsafe)+" of "+count(bytes-1)+" byte boundaries.",
+                 "逐块解码时，"+count(bytes-1)+" 个字节间隙中有 "+count(unsafe)+" 处会切断字符。"));
+  $("scope").hidden=!points.length;
+  put("simulation",tr(points.length?"possible":"ascii"));
+  $("point").replaceChildren();
+  for (const p of points) {
+    const opt=new Option(say(p.width+" bytes",p.width+" 字节")+" · "+pointDetails(p),String(p.width));
+    $("point").add(opt);
+  }
+  $("point").value=String(width);
+  renderChoices();
+}
+function renderFrames() {
+  const {report:r,dispatched,tail}=wire;
+  const pending=tail!=="closed";
+  put("buffered",count(r.records.length));
+  put("sent",count(dispatched));
+  put("queued",pending?"1":"0");
+  $("queued").classList.toggle("warn",pending);
+  $("ribbon").replaceChildren();
+  // Compress large captures to keep the final boundary visible.
+  for (let i=0;i<Math.min(32,r.records.length);i++) {
+    const span=document.createElement("i");
+    if (pending && i===Math.min(32,r.records.length)-1) span.className="last";
+    $("ribbon").append(span);
+  }
+  const marker=r.dispatchedMarker?"marker":r.completed?"held":"absent";
+  put("marker",tr(marker));
+  $("marker").classList.toggle("warn",marker!=="marker");
+  put("why",tr(pending?"explain":"noPending"));
+  $("tail").hidden=!pending;
+  if (pending) {
+    put("eof",tr(tail==="one"?"endOne":"endOpen"));
+    put("hint",tr("partial"));
+  }
+  $("strictOption").hidden=!pending;
+  renderText();
+}
+function renderText() {
+  const r=wire.report;
+  const strict=$("strict").checked && !!r.dispatchedOutputs;
+  put("scopeNote",tr(strict||!r.dispatchedOutputs?"same":"includes"));
+  const parts=Object.entries(strict?r.dispatchedOutputs:r.outputs);
+  put("text",parts.length===1?parts[0][1]:parts.map(([k,v])=>"["+k+"]\n"+v).join("\n\n") || tr("noText"));
+  put("sourceNote",tr(origin)+(loaded?" #"+loaded:""));
+}
+
+function renderLog(index=0) {
+  const total=subset.length;
+  const last=Math.max(0,Math.ceil(total/PAGE_SIZE)-1);
+  page=Math.min(last,Math.max(0,index));
+  const first=page*PAGE_SIZE, next=Math.min(first+PAGE_SIZE,total);
+  put("shown",total?say("Showing "+(first+1)+"–"+next+" of "+count(total), "显示第 "+(first+1)+"–"+next+" 条，共 "+count(total)+" 条"):tr("none"));
+  $("events").replaceChildren();
+  for (const i of subset.slice(first,next)) {
+    const row=wire.report.records[i];
+    const details=document.createElement("details");
+    const title=document.createElement("summary");
+    const body=document.createElement("pre");
+    const span=String(row.line)+(row.lastLine>row.line?"–"+row.lastLine:"");
+    const prefix="#"+(i+1)+" · "+say("L"+span,"行 "+span);
+    const notes=[!row.dispatched&&tr("pending"),row.error].filter(Boolean);
+    title.textContent=[prefix,...notes,row.type].join(" · ");
+    if (notes.length) details.className="warn";
+    if (!row.dispatched) details.id="lastData";
+    body.dir="auto";
+    body.tabIndex=0;
+    body.textContent=row.raw;
+    details.append(title,body);
+    $("events").append(details);
+  }
+  put("page",(page+1)+" / "+(last+1));
+  $("prev").disabled=page===0;
+  $("next").disabled=page===last;
+}
+function filterLog() {
+  subset=[];
+  const only=$("problems").checked;
+  wire.report.records.forEach((r,i)=>{if (!only || r.error || !r.dispatched) subset.push(i);});
+  renderLog();
+}
+function render() {
+  $("analysis").hidden=$("log").hidden=false;
+  names.forEach(k=>{$(k).disabled=false;});
+  displayStatus();
+  renderFrames();
+  renderBytes();
+  filterLog();
+}
+function renderSelected() {
+  const t=tracks[selected];
+  const ok=t.state==="text" || t.state==="base64";
+  $("loadBody").disabled=!ok;
+  $("trackState").classList.toggle("error",!ok);
+  put("trackState",!ok?tr(t.state+"Note"):loaded===t.entry?say("Opened #"+loaded,"已打开 #"+loaded):
+    say("The original response will appear below.","打开后，下方会出现原始响应正文。"));
+}
+function renderTracks() {
+  $("tracks").hidden=false;
+  $("entry").replaceChildren();
+  const options=document.createDocumentFragment();
+  tracks.forEach((t,i)=>options.append(new Option("#"+t.entry+" · "+tr(t.state),String(i))));
+  $("entry").append(options);
+  $("entry").value=String(selected);
+  renderSelected();
+}
+function openHar(bytes) {
+  const available=readHar(bytes);
+  if (!available.length) throw Error("emptyHar");
+  tracks=available;
+  selected=0;
+  resetReport("loadingHar");
+  renderTracks();
+}
+function openSelected() {
+  const t=tracks[selected];
+  if (!t) return;
+  try {
+    const body=readBody(t);
+    loaded=t.entry;
+    inspect(body,"track");
+    renderSelected();
+  } catch (e) {fail(e);}
+}
+function showLanguage() {
+  document.documentElement.lang=zh?"zh-CN":"en";
+  $("lang").lang=zh?"en":"zh-CN";
+  put("lang",zh?"English":"中文");
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent=tr(el.dataset.t);
+  if (tracks.length) renderTracks();
+  if (wire) render();
+  else displayStatus();
+}
+function demo(key) {
+  reset();
+  $("demo").value=key;
+  if (key==="har") {
+    openHar(new TextEncoder().encode(samples.har));
+    openSelected();
+    return;
+  }
+  const examples={
+    word:[{choices:[{index:0,delta:{content:"Morning"}}]},{choices:[{index:0,delta:{content:" tide"}}]}],
+    chat:[{choices:[{index:0,delta:{content:"Hello "}}]},{choices:[{index:0,delta:{content:"world"}}]},"[DONE]"],
+    messages:[{type:"content_block_delta",index:0,delta:{type:"text_delta",text:"你好"}},{type:"message_stop"}],
+    responses:[{type:"response.output_text.delta",output_index:0,delta:"A short response."},{type:"response.completed"}]
+  };
+  const source=examples[key]?examples[key].map(x=>(x.type?"event: "+x.type+"\n":"")+"data: "+
+    (typeof x==="string"?x:JSON.stringify(x))).join("\n\n")+(key==="word"?"\n":"\n\n"):samples[key];
+  inspect(source,"sample");
+}
+
+async function readFile(file) {
+  reset("wait");
+  const current=serial;
+  try {
+    const har=/\.har(?:\.json)?$/i.test(file.name);
+    const replay=!har && /\.json$/i.test(file.name);
+    const max=har?MAX_HAR_BYTES:replay?4096:MAX_SSE_BYTES;
+    if (file.size>max) throw Error(replay?"case":"fileSize");
+    const raw=new Uint8Array(await file.arrayBuffer());
+    if (current!==serial) return;
+    if (har) {openHar(raw);return;}
+    const s=decodeInput(raw,max);
+    if (replay) {
+      let value;
+      try {value=JSON.parse(s);} catch {throw Error("case");}
+      const {streamed}=replayCase(value);
+      inspect(streamed,"replay",value.after);
+    } else inspect(s,"fileRaw");
+  } catch (e) {if (current===serial) fail(e);}
+}
+
+function save(name,value,raw=false,kind="text/plain;charset=utf-8") {
+  const content=raw?value:JSON.stringify(value,null,2)+"\n";
+  const blob=new Blob([content],{type:raw?kind:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download=name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+
+$("app").onclick=()=>save("llm-stream-inspector.html",offlineSource,true,"text/html;charset=utf-8");
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=e=>{const f=e.target.files[0];if (f) readFile(f);};
+$("lang").onclick=()=>{zh=!zh;showLanguage();};
+$("load").onclick=()=>demo($("demo").value);
+$("entry").onchange=()=>{
+  selected=Number($("entry").value);loaded=0;
+  text=$("input").value="";
+  resetReport("loadingHar");
+  renderSelected();
+};
+$("loadBody").onclick=openSelected;
+$("forget").onclick=()=>{reset();$("pick").focus();};
+$("input").oninput=()=>{
+  serial++;
+  tracks=[];selected=loaded=0;
+  $("entry").replaceChildren();
+  $("tracks").hidden=true;
+  text=$("input").value;
+  origin="pasted";
+  resetReport(text?"edited":"ready");
+};
+$("parse").onclick=()=>{
+  serial++;
+  inspect(text,["fileRaw","track","replay","sample"].includes(origin)?origin:"pasted",origin==="replay"?after:undefined);
+  $("status").scrollIntoView({block:"start"});
+};
+$("clear").onclick=()=>{reset();$("input").focus();};
+$("paste").onclick=()=>{$("input").focus();$("input").select();};
+$("point").onchange=()=>{
+  width=Number($("point").value);
+  after=Math.floor(width/2);
+  renderChoices();
+};
+$("strict").onchange=renderText;
+$("problems").onchange=filterLog;
+$("prev").onclick=()=>{renderLog(page-1);$("log").scrollIntoView();};
+$("next").onclick=()=>{renderLog(page+1);$("log").scrollIntoView();};
+$("pending").onclick=()=>{
+  renderLog(Math.floor((subset.length-1)/PAGE_SIZE));
+  const last=$("lastData");
+  if (last) {last.open=true;last.querySelector("summary").focus();last.scrollIntoView({block:"center"});}
+};
+$("case").onclick=()=>{if (recipe) save("split.case.json",recipe);};
+$("summary").onclick=()=>{if (wire) save("stream-counts.json",shareSummary(wire.report));};
+$("export").onclick=()=>{if (wire) save("stream-report.json",wire.report);};
+$("saveSse").onclick=()=>{if (wire) save("response.sse",text,true);};
+showLanguage();
+demo(location.hash==="#har"?"har":location.hash==="#chat"?"chat":"tail");
 </script>
 </body>
 </html>

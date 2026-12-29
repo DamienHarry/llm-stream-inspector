@@ -1,33 +1,91 @@
 # LLM Stream Inspector
 
-Paste a captured server-sent event stream to reconstruct assistant text and inspect individual API events offline. 粘贴模型输出的 SSE 记录，在本地还原文本并逐条检查事件。
+**Your log has `[DONE]`. Did the browser get it?** Check a saved SSE or HAR, see the final pending block, and reproduce a broken UTF-8 split with two synthetic chunks.
 
-[Open the live app](https://damienharry.github.io/llm-stream-inspector/)
+[Try the missing event](https://damienharry.github.io/llm-stream-inspector/) · [Try a HAR](https://damienharry.github.io/llm-stream-inspector/#har) · [Single HTML file](index.html) · [简体中文](README.zh-CN.md)
 
-## Try it
+[![Three data blocks are readable, two can dispatch. Decoding the wave emoji across both chunks restores it.](docs/en-US-1220.png)](https://damienharry.github.io/llm-stream-inspector/)
 
-Download [index.html](./index.html) and open it in a modern browser. The application runs entirely on your device, with no install, account, API key, or build step.
+[Small screen preview](docs/en-US-320.png) · **Save app** downloads the standalone page with built-in samples. It excludes the current capture.
 
-## Examples
+## A 30-second diagnosis
 
-Three built-in captures demonstrate common text deltas from Chat Completions, Responses and Anthropic Messages. The first reconstructs `Hello world` from two chunks. Multiple choices or output items keep separate text buffers. Expand an event to see its unmodified data payload.
+1. Open `index.html`. The [first capture](examples/tail.sse) contains two text chunks and `[DONE]` with just one newline. **3** blocks are readable, **2** have the blank line needed to dispatch. Click **Find the pending data** to go to line 5.
+2. Choose **Last word pending**, then **Load**. Toggle **Use dispatchable events only**. The text changes from `Morning tide` to `Morning`. Compare the [complete stream](examples/full.sse).
+3. Load the first example again. Split `F0 9F | 8C 8A`. Decoding the two pieces independently produces `���`. One streaming decoder recovers 🌊. Try the other two cuts.
 
-The inspector handles comments, multiline data, CRLF, provider errors, invalid JSON and common completion markers. Unknown events stay in the log. Tool calls, reasoning deltas, audio, and image events are available as raw payloads. A final unterminated block is accepted for inspecting partial captures. No API keys, requests or proxy configuration are needed.
+The split is a simulation. Saved response text cannot tell us how the network, proxy or SDK actually divided it. A HAR recorder or clipboard may change line endings. Compare the original bytes before changing server code.
 
-## Contributing
+## Give a maintainer a small fixture
 
-If you find an edge case, open an issue with a small, non-sensitive input, the expected output, and the browser you used. Fixes and accessibility improvements are welcome.
+**Save test case** writes one of 21 fixed JSON fixtures. It uses only a character width, split position within that character and final delimiter type. It always emits a synthetic Chat Completions stream, even for other providers. It does not reproduce a provider payload, error message or real timing. Review the preview, then reopen the file here or use the CLI.
 
-## License
+```sh
+node wire.cjs --case examples/tail.sse > split.case.json
+node wire.cjs --replay split.case.json
+```
 
-[MIT](./LICENSE).
+[The sample fixture](examples/tail.case.json) contains two base64 chunks and expected results. Pass the chunks to a client's parser separately and finish the stream. Do not join them before the test. The sample yields `Hi 🌊`, two dispatched data events and no dispatched completion marker.
 
-## Share a failure without the prompt
+```js
+const { chunksBase64 } = require("./examples/tail.case.json")
+const decoder = new TextDecoder("utf-8", { fatal: true })
+let text = ""
+for (const b64 of chunksBase64) {
+  text += decoder.decode(Buffer.from(b64, "base64"), { stream: true })
+}
+text += decoder.decode()
+console.log(text)
+```
 
-Choose **Counts only** for a small JSON report with fixed keys, event and text-stream counts, a completion-marker flag, and totals for malformed, failed and interrupted events. It excludes names, identifiers, prompts, text deltas and provider messages. Inspect even these counts before sharing. **Full report** includes the raw data fields. Loading another capture or clearing the text invalidates both exports.
+This code illustrates the byte-to-text step only. Keep partial lines between calls to the event parser too. Dispatch data on a blank line according to the [HTML event stream rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation). At EOF, report an incomplete record separately. The tool does not append missing bytes.
 
-The inspector separates Responses content parts and Anthropic text blocks. If a multi-choice Chat Completions chunk lacks indexes, the viewer falls back to the positions within that chunk and flags the ambiguity. Fragmented or reordered chunks may need manual inspection. A completion marker may coexist with errors or truncated output. Each event contributes to at most one issue count. The log displays 300 events, while reports cover up to 20,000 events and four million UTF-16 code units.
+## Open a HAR without printing requests
 
-**中文**　“仅统计”导出固定字段的事件数量和异常计数，不含原始文本、事件名或模型回复。完整报告含原文。结束标记不代表每条回答都已完整返回。需要核对工具调用时，可使用 [StreamLoom](https://github.com/DamienHarry/streamloom)。
+Load [streams.har](examples/streams.har). Choose an entry by its **one-based position** in `log.entries`. The selector exposes only that position and the saved body state.
 
-Run `node --test test.cjs` with Node 18+ to exercise the parser shipped in the page.
+| Entry | What to check |
+| --- | --- |
+| #2 | Plain text. The last marker is pending. |
+| #3 | Base64. Four events hold two interleaved tool calls. |
+| #4 | No saved body. Recover the response from a different recording. |
+
+Open only trusted captures. A HAR file can include passwords, cookies, prompts and private replies. The whole file is parsed locally. The selected response is shown as raw text. No capture is sent to a provider or saved in local storage. Browser extensions, clipboards and downloads are outside this page's control.
+
+## Command line
+
+Node.js 18+ with no install. Use `-` for stdin. Default output is a fixed set of counts and flags. `--check` returns 0 for a dispatched completion marker with no pending data or flagged events, 1 for a review, and 2 for an option or input error. A provider can finish incorrectly even when the marker is present.
+
+```sh
+node wire.cjs --check examples/full.sse
+node wire.cjs --list examples/streams.har
+node wire.cjs --entry 2 examples/streams.har
+node wire.cjs --check examples/tail.sse
+```
+
+The last command deliberately exits 1. The [CLI summary](lib/stream.cjs) separates `completionMarker` from `dispatchedMarker`. The browser's older **Counts only** export keeps `sse-summary/1` for compatibility. Counts can still reveal usage. **Full JSON**, **Save SSE** and `--body` include original data. Files saved from the editor use LF after edits.
+
+For tool arguments, use [StreamLoom](https://github.com/DamienHarry/streamloom). Open the saved SSE in that app, or pipe the synthetic entry directly if the two repositories are adjacent. Only the final step prints a count summary.
+
+```sh
+node wire.cjs --entry 3 --body examples/streams.har | node ../streamloom/summary.cjs --check -
+```
+
+## What the numbers mean
+
+- The reader recognizes common Chat Completions choices, Responses output text parts and Anthropic text blocks. Unknown payloads remain in the log. Missing choice indexes fall back to array position, with a warning for multiple choices. It does not reconstruct audio, tool calls or attachments.
+- A data block ending at EOF remains available for inspection. The dispatch count models SSE framing on the supplied string. It cannot prove delivery, reconnection, success or a particular SDK's behavior.
+- Internal UTF-8 cuts are counted over the entire re-encoded capture, including comments and metadata. The inspector shows the first character of each width. Literal `\u` escapes are ASCII. Grapheme clusters can span multiple characters.
+- Use raw UTF-8 or a plain `.har` / `.har.json` with `text/event-stream` in the MIME type or response headers. Only embedded text and canonical padded base64 are supported. Compressed archives, binary references, UTF-16 files and client-specific event dumps are out of scope.
+- Limits are 32 MB and 50,000 entries per HAR, 12 MB of UTF-8 and 4 million UTF-16 code units per body, and 20,000 data events. Only one response is inspected at a time. No API key is needed.
+
+## Development
+
+```sh
+node build.cjs --check
+node --test test.cjs wire.test.cjs
+```
+
+Edit [the core](lib/stream.cjs) or [the page](lib/page.html) and run `node build.cjs`. The CLI and the standalone page use the same core. Optional [browser tests](browser_test.py) use Python and Playwright with in-memory fixtures. Set `TEST_ENGINE` to `chromium`, `firefox` or `webkit`. Contributions should include synthetic data only.
+
+[MIT](LICENSE) · Independent tool.

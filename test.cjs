@@ -6,7 +6,9 @@ const path=require("node:path");
 const vm=require("node:vm");
 const script=fs.readFileSync(path.join(__dirname,"index.html"),"utf8").split("<script>")[1].split("</script>")[0];
 new vm.Script(script);
-const {inspectStream,shareSummary}=vm.runInNewContext(script.split("let report=null;")[0]+";({inspectStream,shareSummary})");
+const core=fs.readFileSync(path.join(__dirname,"lib/stream.cjs"),"utf8").trimEnd();
+assert.ok(script.includes(core));
+const {inspectStream,shareSummary}=require("./lib/stream.cjs");
 const inspect=(...events)=>inspectStream(events.map(e=>"data: "+(typeof e==="string"?e:JSON.stringify(e))).join("\n\n"));
 const choice=(index,content)=>({index,delta:{content}});
 test("BOM, comments, multi-line JSON, carriage returns and partial final block",()=>{
@@ -54,5 +56,5 @@ test("counts have a fixed vocabulary regardless of untrusted labels and data",()
 test("reject missing or oversized streams",()=>{
   assert.throws(()=>inspectStream(": keepalive\n\n"),/No SSE/);
   assert.throws(()=>inspectStream("data: {}\n\n".repeat(20001)),/20,000/);
-  assert.throws(()=>inspectStream("x".repeat(4000001)),/4 million/);
+  assert.throws(()=>inspectStream("x".repeat(4000001)),/streamSize/);
 });

@@ -20,4 +20,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: node --test test.cjs
+      - run: node --test test.cjs wire.test.cjs
+      - run: node build.cjs --check
+      - run: node wire.cjs --check examples/full.sse
+      - run: node wire.cjs --replay examples/tail.case.json
