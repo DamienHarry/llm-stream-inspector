@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>LLM Stream Inspector</title>
   <style>
     :root { --ink:#19292d; --muted:#506064; --line:#c7d1cd; --paper:#fafbf7; --accent:#1d5970; }
@@ -34,16 +36,18 @@
     td,th { border-bottom:1px solid var(--line); padding:.5rem; text-align:left; vertical-align:top; }
     footer { border-top:1px solid var(--line); padding-top:.8rem; color:var(--muted); font-size:.9rem; }
     a { color:var(--accent); }
-    
+    summary { overflow-wrap:anywhere; cursor:pointer; }
   </style>
 </head>
 <body>
 <main>
 <header><h1>LLM Stream Inspector</h1><p>Paste a captured server-sent event stream to reconstruct assistant text and inspect individual API events offline.</p><p lang="zh-CN">粘贴模型输出的 SSE 记录，在本地还原文本并逐条检查事件。</p></header>
-<section><label>Server-sent events · SSE 记录<textarea id="input" spellcheck="false"></textarea></label><div class="actions"><button id="parse" class="primary">Inspect · 解析</button><button id="chat">Chat Completions example</button><button id="messages">Messages example</button><button id="responses">Responses example</button></div></section>
-<section><h2>Reconstructed text · 还原文本</h2><pre id="text"></pre><div class="actions"><button id="export" disabled>Download event report</button></div></section>
-<section><h2>Event log · 事件列表</h2><div id="events"></div></section>
+<section><label>Server-sent events · SSE 记录<textarea id="input" autocomplete="off" spellcheck="false"></textarea></label><div class="actions"><button id="parse" class="primary">Inspect · 解析</button><button id="chat">Chat Completions example</button><button id="messages">Messages example</button><button id="responses">Responses example</button></div></section>
 <p id="status" role="status" aria-live="polite"></p>
+<section><h2>Reconstructed text · 还原文本</h2><pre id="text"></pre><div class="actions"><button class="primary" id="summary" disabled>Counts only · 仅统计</button><button id="export" disabled>Full report · 含原文</button><button id="clear">Clear · 清空</button></div>
+<p class="hint">The full JSON includes the capture. For a bug report, choose counts only and review the totals. 完整报告含原文，公开反馈前请核对。</p></section>
+<section><h2>Event log · 事件列表</h2><div id="events"></div></section>
+
 <footer>Runs locally in your browser · <a href="https://github.com/DamienHarry/llm-stream-inspector">Source and usage</a> · MIT</footer>
 </main>
 <script>
@@ -61,46 +65,95 @@ function downloadText(name, content, type = "text/plain;charset=utf-8") {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const MAX_CHARS = 4000000;
+const MAX_EVENTS = 20000;
+const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const isIndex = n => Number.isSafeInteger(n) && n >= 0;
 function inspectStream(source) {
-  const records=[], fragments=new Map();
-  let issues=0, completed=false;
-  const add=(key,value)=>{if(typeof value==="string") fragments.set(key,(fragments.get(key)||"")+value);};
-  const blocks=source.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/\n\n+/);
-  for(const block of blocks){
-    let event="message";const data=[];
-    for(const line of block.split("\n")){
-      if(!line || line.startsWith(":")) continue;
-      const split=line.indexOf(":"), field=split<0?line:line.slice(0,split);
-      let value=split<0?"":line.slice(split+1); if(value.startsWith(" ")) value=value.slice(1);
-      if(field==="event") event=value; else if(field==="data") data.push(value);
+  if (source.length > MAX_CHARS) throw Error("Use at most 4 million input characters.");
+  const records = [], fragments = new Map();
+  const counts = {invalid:0, provider:0, incomplete:0};
+  let completed = false;
+  const add = (key,value) => {
+    if (typeof value === "string") fragments.set(key,(fragments.get(key)||"")+value);
+  };
+  const blocks = source.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/\n\n+/);
+  for (const block of blocks) {
+    let event = "message";
+    const data = [];
+    for (const line of block.split("\n")) {
+      if (!line || line.startsWith(":")) continue;
+      const split = line.indexOf(":"), field = split < 0 ? line : line.slice(0,split);
+      let value = split < 0 ? "" : line.slice(split+1);
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "event") event = value || "message";
+      else if (field === "data") data.push(value);
     }
-    if(!data.length) continue;
-    const raw=data.join("\n"); let type=event, payload, error="";
-    if(raw==="[DONE]"){type="[DONE]";completed=true;}
+    if (!data.length) continue;
+    if (records.length >= MAX_EVENTS) throw Error("Use at most 20,000 SSE data events.");
+    const raw = data.join("\n");
+    let type = event, payload, error = "";
+    const flag = (category,description) => {
+      if (!error) { counts[category]++; error = description; }
+    };
+    if (raw.trim() === "[DONE]") { type = "[DONE]"; completed = true; }
     else {
-      try{payload=JSON.parse(raw);}catch{error="Invalid JSON payload";issues++;}
-      if(payload && typeof payload==="object"){
-        type=typeof payload.type==="string"?payload.type:event;
-        if(payload.error || type==="error"){error="Provider error";issues++;}
-        else if(type==="content_block_delta" && payload.delta?.type==="text_delta")
-          add("message",payload.delta.text);
-        else if(type==="content_block_start" && payload.content_block?.type==="text")
-          add("message",payload.content_block.text);
-        else if(type==="response.output_text.delta") add("output "+(payload.output_index??0),payload.delta);
-        else if(Array.isArray(payload.choices)) {
-          type="chat.completion.chunk";
-          for(const choice of payload.choices) add("choice "+(choice.index??0),choice.delta?.content);
+      try { payload = JSON.parse(raw); }
+      catch { flag("invalid","Invalid JSON payload"); }
+      if (!isObject(payload)) flag("invalid","Expected a JSON object");
+      else {
+        type = typeof payload.type === "string" ? payload.type : event;
+        if (payload.error || type === "error" || type === "response.failed" ||
+            payload.response?.status === "failed") {
+          flag("provider","Provider error");
+        } else if (type === "response.incomplete" || type === "response.cancelled" ||
+                   ["incomplete","cancelled"].includes(payload.response?.status)) {
+          flag("incomplete","Response incomplete or cancelled");
+        } else if (type === "content_block_delta" && payload.delta?.type === "text_delta" ||
+                   type === "content_block_start" && payload.content_block?.type === "text") {
+          const i = payload.index ?? 0;
+          const content = type === "content_block_start" ? payload.content_block.text : payload.delta.text;
+          if (!isIndex(i) || typeof content !== "string") flag("invalid","Invalid text block");
+          else add(i === 0 ? "message" : "message block "+i,content);
+        } else if (type === "response.output_text.delta") {
+          const i = payload.output_index ?? 0, j = payload.content_index ?? 0;
+          if (!isIndex(i) || !isIndex(j) || typeof payload.delta !== "string")
+            flag("invalid","Invalid output delta");
+          else add("output "+i+(j ? " part "+j : ""),payload.delta);
+        } else if (Array.isArray(payload.choices)) {
+          type = "chat.completion.chunk";
+          for (const [position,choice] of payload.choices.entries()) {
+            if (!isObject(choice) || (choice.index !== undefined && !isIndex(choice.index))) {
+              flag("invalid","Invalid choice or choice index");
+              continue;
+            }
+            // Infer missing indexes only within this chunk. Label the ambiguity.
+            if (choice.index === undefined && payload.choices.length > 1)
+              flag("invalid","Missing choice index, using position");
+            add("choice "+(choice.index ?? position),choice.delta?.content);
+            if (["length","content_filter"].includes(choice.finish_reason))
+              flag("incomplete","Output limited by the provider");
+          }
         }
-        if(type==="message_stop" || type==="response.completed") completed=true;
+        if (!error && (type === "message_stop" || type === "response.completed")) completed = true;
       }
     }
     records.push({type,raw,error});
   }
-  if(!records.length) throw Error("No SSE data fields found. Paste the wire-format stream with blank lines between events.");
-  return {records,outputs:Object.fromEntries(fragments),issues,completed};
+  if (!records.length) throw Error("No SSE data fields found. Paste the wire-format stream with blank lines between events.");
+  const issues = counts.invalid + counts.provider + counts.incomplete;
+  return {records,outputs:Object.fromEntries(fragments),issues,completed,counts};
+}
+
+// Build an allowlist. Even event names and keys in a capture can be private.
+function shareSummary(report) {
+  return {format:"sse-summary/1", events:report.records.length,
+    textStreams:Object.keys(report.outputs).length,completionMarker:report.completed,
+    invalidEvents:report.counts.invalid,providerErrors:report.counts.provider,
+    limitedOrCancelled:report.counts.incomplete};
 }
 let report=null;
-function invalidate(){report=null;$("text").textContent="";$("events").replaceChildren();$("export").disabled=true;statusMessage("");}
+function invalidate(){report=null;$("text").textContent="";$("events").replaceChildren();$("summary").disabled=$("export").disabled=true;statusMessage("");}
 function inspect(){
   invalidate();try{
     report=inspectStream($("input").value);const parts=Object.entries(report.outputs);
@@ -109,7 +162,7 @@ function inspect(){
       const details=document.createElement("details"),summary=document.createElement("summary"),body=document.createElement("pre");
       summary.textContent=(i+1)+". "+event.type+(event.error?" · "+event.error:"");body.textContent=event.raw;details.append(summary,body);$("events").append(details);
     }
-    $("export").disabled=false;statusMessage(report.records.length+" events · "+report.issues+" errors · "+(report.completed?"completion marker present":"no completion marker")+" · first 300 listed",report.issues>0);
+    $("summary").disabled=$("export").disabled=false;statusMessage(report.records.length+" events · "+report.issues+" flagged events · "+(report.completed?"completion marker present":"no completion marker")+" · first 300 listed",report.issues>0);
   }catch(e){statusMessage(e.message,true);}
 }
 const examples={
@@ -120,6 +173,8 @@ const examples={
 function sample(key){$("input").value=examples[key].map(x=>(x.type?"event: "+x.type+"\n":"")+"data: "+(typeof x==="string"?x:JSON.stringify(x))).join("\n\n")+"\n\n";inspect();}
 for(const key of Object.keys(examples)) $(key).onclick=()=>sample(key);
 $("input").oninput=invalidate;$("parse").onclick=inspect;
+$("summary").onclick=()=>downloadText("stream-counts.json",JSON.stringify(shareSummary(report),null,2),"application/json");
+$("clear").onclick=()=>{$("input").value="";invalidate();$("input").focus();};
 $("export").onclick=()=>downloadText("stream-report.json",JSON.stringify(report,null,2),"application/json");
 sample("chat");
 </script>
